@@ -248,6 +248,34 @@
       margin-bottom: 22px;
     }
 
+    /* ─── Multiple choice grid ──────────────────────────────────*/
+    #choices-area {
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    #choices-area.visible {
+      display: grid;
+      animation: pop 0.3s ease;
+    }
+    .choice-btn {
+      padding: 12px 10px;
+      background: #252540;
+      border: 2px solid #252540;
+      border-radius: 12px;
+      color: #e2e8f0;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      text-transform: capitalize;
+    }
+    .choice-btn:hover:not(:disabled) { border-color: #a78bfa; background: #2d2d50; }
+    .choice-btn.wrong   { border-color: #f87171; background: #2d1010; animation: shake 0.3s; }
+    .choice-btn.correct { border-color: #22c55e; background: #0d2818; }
+    .choice-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
     /* ─── Pop-in animation for correct reveal ────────────────── */
     @keyframes pop {
       0%   { transform: scale(0.8); opacity: 0; }
@@ -322,6 +350,9 @@
     <!-- Feedback / hint lines -->
     <div class="feedback" id="feedback"></div>
     <div class="hint-text" id="hint-line"></div>
+
+    <!-- Multiple choice (appears when 75% of points are gone) -->
+    <div id="choices-area"></div>
 
     <!-- Guess input -->
     <input
@@ -420,12 +451,13 @@ function resetState() {
     roundLog:     [],   // { puzzle, points, guessed } per finished round
 
     // per-round
-    puzzle:      null,
-    startTime:   null,
-    elapsed:     0,
-    hintUsed:    false,
-    active:      false,
-    ticker:      null,
+    puzzle:        null,
+    startTime:     null,
+    elapsed:       0,
+    hintUsed:      false,
+    choicesShown:  false,
+    active:        false,
+    ticker:        null,
   };
 }
 
@@ -470,9 +502,13 @@ function beginRound() {
   guessInput.disabled  = false;
   guessInput.focus();
 
-  qs("feedback").textContent = "";
-  qs("feedback").className   = "feedback";
+  qs("feedback").textContent  = "";
+  qs("feedback").className    = "feedback";
   qs("hint-line").textContent = "";
+
+  const choicesArea = qs("choices-area");
+  choicesArea.classList.remove("visible");
+  choicesArea.innerHTML = "";
 
   const hintBtn = qs("hint-btn");
   hintBtn.textContent = "💡 Hint (−200 pts)";
@@ -513,6 +549,11 @@ function tick() {
   canvas.style.filter            = `blur(${blur.toFixed(1)}px)`;
   qs("blur-bar").style.width     = `${(1 - ratio) * 100}%`;
   qs("potential-pts").textContent = calcPoints(state.elapsed, state.hintUsed);
+
+  // Show multiple choice once 75% of the max points are gone
+  if (!state.choicesShown && calcPoints(state.elapsed, false) <= MAX_PTS * 0.25) {
+    showMultipleChoice();
+  }
 }
 
 // ─── End a round ─────────────────────────────────────────────────────────────
@@ -650,6 +691,56 @@ function showEndScreen() {
   });
 
   showScreen("screen-end");
+}
+
+// ─── Multiple choice ──────────────────────────────────────────────────────────
+function showMultipleChoice() {
+  state.choicesShown = true;
+
+  const correct = state.puzzle.answers[0];
+
+  // 3 random distractors from other puzzles
+  const distractors = PUZZLES
+    .filter(p => p !== state.puzzle)
+    .map(p => p.answers[0])
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 3);
+
+  const options = [correct, ...distractors].sort(() => Math.random() - 0.5);
+
+  const area = qs("choices-area");
+  area.innerHTML = "";
+  options.forEach(opt => {
+    const btn = document.createElement("button");
+    btn.className   = "choice-btn";
+    btn.textContent = opt;
+    btn.onclick     = () => pickChoice(btn, opt, correct);
+    area.appendChild(btn);
+  });
+  area.classList.add("visible");
+
+  showFeedback("Multiple choice unlocked!", "info");
+  setTimeout(() => {
+    if (state.active) {
+      qs("feedback").textContent = "";
+      qs("feedback").className   = "feedback";
+    }
+  }, 2000);
+}
+
+function pickChoice(btn, picked, correct) {
+  if (!state.active) return;
+
+  if (picked === correct) {
+    btn.classList.add("correct");
+    guessInput.value = picked;
+    guessInput.classList.add("correct");
+    finishRound(true);
+  } else {
+    // Eliminate wrong option but keep playing
+    btn.classList.add("wrong");
+    btn.disabled = true;
+  }
 }
 
 // ─── Canvas: draw emoji on a solid background ─────────────────────────────────
