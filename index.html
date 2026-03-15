@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blur Guesser</title>
+  <style>
+    /* ─── Reset ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ─── Page ───────────────────────────────────────────────── */
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0d0d1a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* ─── Screen switcher ────────────────────────────────────── */
+    .screen { display: none; width: 100%; max-width: 460px; }
+    .screen.active { display: flex; flex-direction: column; align-items: center; }
+
+    /* ─── Card wrapper ───────────────────────────────────────── */
+    .card {
+      background: #161628;
+      border: 1px solid #252540;
+      border-radius: 24px;
+      padding: 28px 24px;
+      width: 100%;
+      box-shadow: 0 12px 48px rgba(0,0,0,0.5);
+    }
+
+    /* ─── Title ──────────────────────────────────────────────── */
+    .game-title {
+      font-size: 2.6rem;
+      font-weight: 800;
+      text-align: center;
+      letter-spacing: -0.5px;
+      background: linear-gradient(130deg, #a78bfa, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #64748b;
+      font-size: 1rem;
+      margin-bottom: 24px;
+    }
+
+    /* ─── How-to-play box ────────────────────────────────────── */
+    .how-to-play {
+      background: #0d0d1a;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 24px;
+    }
+    .how-to-play h3 {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #475569;
+      margin-bottom: 10px;
+    }
+    .how-to-play ul { list-style: none; }
+    .how-to-play li {
+      color: #94a3b8;
+      font-size: 0.9rem;
+      padding: 4px 0;
+    }
+    .how-to-play li::before { content: '→ '; color: #a78bfa; }
+
+    /* ─── Round indicator dots ───────────────────────────────── */
+    .round-dots {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #252540;
+      transition: background 0.3s;
+    }
+    .dot.done    { background: #22c55e; }
+    .dot.current { background: #a78bfa; }
+
+    /* ─── Blurry image area ──────────────────────────────────── */
+    .image-wrapper {
+      width: 260px;
+      height: 260px;
+      margin: 0 auto 20px;
+      border-radius: 18px;
+      overflow: hidden;   /* clips blur bleed */
+      background: #0d0d1a;
+      position: relative;
+    }
+    #game-canvas {
+      width: 100%;
+      height: 100%;
+      /* filter applied via JS */
+      transition: filter 0.4s ease;
+    }
+
+    /* ─── Blur timeline bar ──────────────────────────────────── */
+    .progress-track {
+      height: 6px;
+      background: #252540;
+      border-radius: 3px;
+      margin-bottom: 18px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #a78bfa, #38bdf8);
+      border-radius: 3px;
+      transition: width 0.15s linear;
+    }
+
+    /* ─── Stats row ──────────────────────────────────────────── */
+    .stats-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .stat-box { text-align: center; flex: 1; }
+    .stat-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #475569;
+    }
+    .stat-value { font-size: 1.5rem; font-weight: 700; }
+    .stat-value.accent { color: #a78bfa; }
+
+    /* ─── Feedback line ──────────────────────────────────────── */
+    .feedback {
+      text-align: center;
+      min-height: 24px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .feedback.success { color: #22c55e; }
+    .feedback.error   { color: #f87171; }
+    .feedback.info    { color: #38bdf8; }
+
+    /* ─── Hint line ──────────────────────────────────────────── */
+    .hint-text {
+      text-align: center;
+      color: #64748b;
+      font-size: 0.88rem;
+      min-height: 20px;
+      margin-bottom: 10px;
+    }
+
+    /* ─── Text input ─────────────────────────────────────────── */
+    .guess-input {
+      width: 100%;
+      padding: 13px 16px;
+      background: #0d0d1a;
+      border: 2px solid #252540;
+      border-radius: 12px;
+      color: #e2e8f0;
+      font-size: 1.05rem;
+      outline: none;
+      transition: border-color 0.2s;
+      margin-bottom: 10px;
+    }
+    .guess-input:focus         { border-color: #a78bfa; }
+    .guess-input.correct       { border-color: #22c55e; }
+    .guess-input.wrong         { border-color: #f87171; animation: shake 0.3s; }
+
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25%      { transform: translateX(-6px); }
+      75%      { transform: translateX(6px); }
+    }
+
+    /* ─── Buttons ────────────────────────────────────────────── */
+    .btn {
+      padding: 13px 16px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+    .btn:active         { transform: scale(0.96); }
+    .btn:disabled       { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(130deg, #a78bfa, #38bdf8);
+      color: #fff;
+      margin-bottom: 8px;
+    }
+
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row .btn { flex: 1; background: #252540; color: #94a3b8; }
+
+    /* ─── Score breakdown list ───────────────────────────────── */
+    .score-breakdown { list-style: none; margin-bottom: 24px; }
+    .score-breakdown li {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #252540;
+      font-size: 0.93rem;
+    }
+    .score-breakdown .pts { color: #a78bfa; font-weight: 700; }
+
+    /* ─── Final score number ─────────────────────────────────── */
+    .final-score-num {
+      font-size: 4.5rem;
+      font-weight: 800;
+      text-align: center;
+      background: linear-gradient(130deg, #a78bfa, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin: 16px 0 6px;
+    }
+    .score-msg {
+      text-align: center;
+      color: #94a3b8;
+      margin-bottom: 22px;
+    }
+
+    /* ─── Pop-in animation for correct reveal ────────────────── */
+    @keyframes pop {
+      0%   { transform: scale(0.8); opacity: 0; }
+      70%  { transform: scale(1.05); }
+      100% { transform: scale(1);   opacity: 1; }
+    }
+    .pop { animation: pop 0.35s ease forwards; }
+  </style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════════
+     START SCREEN
+═══════════════════════════════════════════════════════════════ -->
+<div class="screen active" id="screen-start">
+  <div class="card">
+    <div class="game-title">Blur Guesser</div>
+    <p class="subtitle">Can you identify images before they come into focus?</p>
+
+    <div class="how-to-play">
+      <h3>How to play</h3>
+      <ul>
+        <li>An image starts completely blurred</li>
+        <li>It slowly clears over 50 seconds</li>
+        <li>Type what you see and press Enter</li>
+        <li>Guess faster = more points (up to 1000)</li>
+        <li>Use a hint if you're stuck (costs 200 pts)</li>
+        <li>5 rounds per game — good luck!</li>
+      </ul>
+    </div>
+
+    <button class="btn btn-primary" onclick="startGame()">Play Now</button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     GAME SCREEN
+═══════════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-game">
+  <div class="card">
+
+    <!-- Round progress dots -->
+    <div class="round-dots" id="round-dots"></div>
+
+    <!-- The blurry image -->
+    <div class="image-wrapper">
+      <canvas id="game-canvas" width="320" height="320"></canvas>
+    </div>
+
+    <!-- Blur timeline bar: full = max blur, empty = clear -->
+    <div class="progress-track">
+      <div class="progress-fill" id="blur-bar"></div>
+    </div>
+
+    <!-- Round / points / score -->
+    <div class="stats-row">
+      <div class="stat-box">
+        <div class="stat-label">Round</div>
+        <div class="stat-value" id="round-label">1/5</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Points if correct</div>
+        <div class="stat-value accent" id="potential-pts">1000</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Total score</div>
+        <div class="stat-value" id="total-score">0</div>
+      </div>
+    </div>
+
+    <!-- Feedback / hint lines -->
+    <div class="feedback" id="feedback"></div>
+    <div class="hint-text" id="hint-line"></div>
+
+    <!-- Guess input -->
+    <input
+      type="text"
+      class="guess-input"
+      id="guess-input"
+      placeholder="Type your guess, then press Enter..."
+      autocomplete="off"
+      autocorrect="off"
+      spellcheck="false"
+    />
+
+    <!-- Action buttons -->
+    <div class="btn-row">
+      <button class="btn" id="hint-btn" onclick="useHint()">💡 Hint (−200 pts)</button>
+      <button class="btn" id="skip-btn" onclick="skipRound()">⏭ Skip</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     END SCREEN
+═══════════════════════════════════════════════════════════════ -->
+<div class="screen" id="screen-end">
+  <div class="card">
+    <div class="game-title">Game Over!</div>
+    <div class="final-score-num" id="final-score">0</div>
+    <p class="score-msg" id="end-message"></p>
+
+    <ul class="score-breakdown" id="breakdown"></ul>
+
+    <button class="btn btn-primary" onclick="startGame()">Play Again</button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════════════════════ -->
+<script>
+"use strict";
+
+// ─── Puzzle Library ───────────────────────────────────────────────────────────
+// Each entry: emoji shown on canvas, background color, accepted answers (all
+// lowercase), and a hint sentence. Add or edit entries freely here.
+const PUZZLES = [
+  { emoji:"🍎", color:"#7f1d1d", answers:["apple"],                    hint:"A fruit a day keeps the doctor away" },
+  { emoji:"🚗", color:"#0c4a6e", answers:["car","automobile"],          hint:"You drive this on roads" },
+  { emoji:"🌍", color:"#1e3a5f", answers:["earth","world","globe"],     hint:"The blue planet we live on" },
+  { emoji:"🏠", color:"#14532d", answers:["house","home"],              hint:"Where you come home to" },
+  { emoji:"🦁", color:"#7c2d12", answers:["lion"],                      hint:"King of the jungle" },
+  { emoji:"🐘", color:"#374151", answers:["elephant"],                  hint:"Largest land animal with a trunk" },
+  { emoji:"🎸", color:"#4c1d95", answers:["guitar"],                    hint:"Six strings, rock 'n' roll" },
+  { emoji:"🍕", color:"#7f1d1d", answers:["pizza"],                    hint:"Italian dish with melted cheese" },
+  { emoji:"🚀", color:"#1e3a5f", answers:["rocket","spaceship"],        hint:"Launched into outer space" },
+  { emoji:"🐬", color:"#164e63", answers:["dolphin"],                   hint:"Clever, playful ocean mammal" },
+  { emoji:"🌈", color:"#1e1b4b", answers:["rainbow"],                   hint:"Appears in the sky after rain" },
+  { emoji:"🎂", color:"#4a044e", answers:["cake","birthday cake"],      hint:"Blow out the candles!" },
+  { emoji:"⚽", color:"#052e16", answers:["soccer","football"],         hint:"The world's most popular sport" },
+  { emoji:"🦋", color:"#1e1b4b", answers:["butterfly"],                 hint:"Starts life as a caterpillar" },
+  { emoji:"🏔️", color:"#1c1917", answers:["mountain"],                  hint:"The highest points on earth" },
+  { emoji:"🎯", color:"#7f1d1d", answers:["target","bullseye"],         hint:"Aim for the center!" },
+  { emoji:"🍦", color:"#1e1b4b", answers:["ice cream","icecream"],      hint:"Cold, sweet, served in a cone" },
+  { emoji:"🎹", color:"#0f172a", answers:["piano","keyboard"],          hint:"Black and white keys make music" },
+  { emoji:"🌵", color:"#052e16", answers:["cactus"],                    hint:"Grows in the desert with spines" },
+  { emoji:"🦊", color:"#7c2d12", answers:["fox"],                       hint:"Clever orange-red canine" },
+  { emoji:"🎃", color:"#431407", answers:["pumpkin","jack-o-lantern"],  hint:"Halloween decoration" },
+  { emoji:"🐢", color:"#052e16", answers:["turtle","tortoise"],         hint:"Slow animal with a hard shell" },
+  { emoji:"🎻", color:"#422006", answers:["violin","fiddle"],           hint:"Bowed string instrument" },
+  { emoji:"🦜", color:"#064e3b", answers:["parrot"],                    hint:"A colorful bird that can talk" },
+  { emoji:"🍄", color:"#7c2d12", answers:["mushroom"],                  hint:"Grows in forests, some are poisonous" },
+  { emoji:"🦈", color:"#0c4a6e", answers:["shark"],                     hint:"Apex predator of the ocean" },
+  { emoji:"🌺", color:"#4a044e", answers:["flower","hibiscus"],         hint:"A colorful tropical bloom" },
+  { emoji:"🎠", color:"#1e3a5f", answers:["carousel","merry-go-round"], hint:"Spinning ride at a fairground" },
+  { emoji:"🦩", color:"#4c1d95", answers:["flamingo"],                  hint:"Pink bird that stands on one leg" },
+  { emoji:"🍉", color:"#052e16", answers:["watermelon"],                hint:"Green outside, red inside" },
+];
+
+// ─── Game Config ──────────────────────────────────────────────────────────────
+const ROUNDS        = 5;      // rounds per game
+const ROUND_SECS    = 50;     // seconds until image is fully clear
+const MAX_PTS       = 1000;   // points for an instant guess
+const MIN_PTS       = 50;     // minimum for any correct guess (no time bonus)
+const HINT_PENALTY  = 200;    // points deducted when hint is used
+const TICK_MS       = 100;    // how often we update blur / score (ms)
+const MAX_BLUR      = 28;     // CSS blur in px at the start of each round
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let state = {};  // reset each game
+
+function resetState() {
+  state = {
+    totalScore:   0,
+    roundIndex:   0,
+    roundPuzzles: [],   // puzzles chosen for this game
+    roundLog:     [],   // { puzzle, points, guessed } per finished round
+
+    // per-round
+    puzzle:      null,
+    startTime:   null,
+    elapsed:     0,
+    hintUsed:    false,
+    active:      false,
+    ticker:      null,
+  };
+}
+
+// ─── DOM helpers ──────────────────────────────────────────────────────────────
+const canvas     = document.getElementById("game-canvas");
+const ctx        = canvas.getContext("2d");
+const guessInput = document.getElementById("guess-input");
+
+function qs(id) { return document.getElementById(id); }
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  qs(id).classList.add("active");
+}
+
+// ─── Start a new game ─────────────────────────────────────────────────────────
+function startGame() {
+  resetState();
+
+  // Pick ROUNDS random puzzles without repetition
+  const pool = [...PUZZLES].sort(() => Math.random() - 0.5);
+  state.roundPuzzles = pool.slice(0, ROUNDS);
+
+  showScreen("screen-game");
+  beginRound();
+}
+
+// ─── Begin one round ──────────────────────────────────────────────────────────
+function beginRound() {
+  clearInterval(state.ticker);
+
+  const p          = state.roundPuzzles[state.roundIndex];
+  state.puzzle     = p;
+  state.startTime  = Date.now();
+  state.elapsed    = 0;
+  state.hintUsed   = false;
+  state.active     = true;
+
+  // Reset UI
+  guessInput.value     = "";
+  guessInput.className = "guess-input";
+  guessInput.disabled  = false;
+  guessInput.focus();
+
+  qs("feedback").textContent = "";
+  qs("feedback").className   = "feedback";
+  qs("hint-line").textContent = "";
+
+  const hintBtn = qs("hint-btn");
+  hintBtn.textContent = "💡 Hint (−200 pts)";
+  hintBtn.disabled    = false;
+  qs("skip-btn").disabled = false;
+
+  qs("round-label").textContent = `${state.roundIndex + 1}/${ROUNDS}`;
+  qs("total-score").textContent = state.totalScore;
+  qs("potential-pts").textContent = MAX_PTS;
+  qs("blur-bar").style.width = "100%";
+  canvas.style.filter = `blur(${MAX_BLUR}px)`;
+
+  drawEmoji(p.emoji, p.color);
+  updateDots();
+
+  state.ticker = setInterval(tick, TICK_MS);
+}
+
+// ─── Tick (runs every TICK_MS ms) ────────────────────────────────────────────
+function tick() {
+  if (!state.active) return;
+
+  state.elapsed = (Date.now() - state.startTime) / 1000;
+
+  if (state.elapsed >= ROUND_SECS) {
+    finishRound(false);   // time ran out
+    return;
+  }
+
+  const ratio = state.elapsed / ROUND_SECS;          // 0 → 1
+  const blur  = MAX_BLUR * (1 - ratio);              // MAX_BLUR → 0
+
+  canvas.style.filter            = `blur(${blur.toFixed(1)}px)`;
+  qs("blur-bar").style.width     = `${(1 - ratio) * 100}%`;
+  qs("potential-pts").textContent = calcPoints(state.elapsed, state.hintUsed);
+}
+
+// ─── End a round ─────────────────────────────────────────────────────────────
+function finishRound(guessed) {
+  clearInterval(state.ticker);
+  state.active = false;
+
+  // Reveal image fully
+  canvas.style.filter        = "blur(0px)";
+  qs("blur-bar").style.width = "0%";
+
+  guessInput.disabled        = true;
+  qs("hint-btn").disabled    = true;
+  qs("skip-btn").disabled    = true;
+
+  const pts = guessed ? calcPoints(state.elapsed, state.hintUsed) : 0;
+  if (guessed) {
+    state.totalScore += pts;
+    showFeedback(`+${pts} points!`, "success");
+  } else {
+    showFeedback(`The answer was: ${state.puzzle.answers[0]}`, "error");
+  }
+
+  state.roundLog.push({ puzzle: state.puzzle, points: pts, guessed });
+  qs("total-score").textContent   = state.totalScore;
+  qs("potential-pts").textContent = pts;
+
+  setTimeout(() => {
+    state.roundIndex++;
+    if (state.roundIndex >= ROUNDS) showEndScreen();
+    else beginRound();
+  }, 2200);
+}
+
+// ─── Scoring formula ─────────────────────────────────────────────────────────
+// Points slide linearly from MAX_PTS (at t=0) to MIN_PTS (at t=ROUND_SECS).
+function calcPoints(elapsed, hintUsed) {
+  const raw = Math.round(MAX_PTS - (MAX_PTS - MIN_PTS) * (elapsed / ROUND_SECS));
+  const pts = Math.max(MIN_PTS, Math.min(MAX_PTS, raw));
+  return hintUsed ? Math.max(0, pts - HINT_PENALTY) : pts;
+}
+
+// ─── Guess checking ───────────────────────────────────────────────────────────
+guessInput.addEventListener("keydown", e => {
+  if (e.key === "Enter" && state.active) checkGuess();
+});
+
+guessInput.addEventListener("input", () => {
+  guessInput.classList.remove("wrong");
+});
+
+function checkGuess() {
+  const raw   = guessInput.value.trim().toLowerCase();
+  if (!raw) return;
+
+  const hit = state.puzzle.answers.some(a => a.toLowerCase() === raw);
+
+  if (hit) {
+    guessInput.classList.add("correct");
+    finishRound(true);
+  } else {
+    guessInput.classList.add("wrong");
+    setTimeout(() => guessInput.classList.remove("wrong"), 400);
+    guessInput.select();
+    showFeedback("Not quite — keep trying!", "error");
+    setTimeout(() => {
+      qs("feedback").textContent = "";
+      qs("feedback").className   = "feedback";
+    }, 1500);
+  }
+}
+
+// ─── Hint ─────────────────────────────────────────────────────────────────────
+function useHint() {
+  if (!state.active || state.hintUsed) return;
+  state.hintUsed = true;
+  qs("hint-btn").disabled    = true;
+  qs("hint-btn").textContent = "💡 Hint used";
+  qs("hint-line").textContent = `💡 ${state.puzzle.hint}`;
+}
+
+// ─── Skip ─────────────────────────────────────────────────────────────────────
+function skipRound() {
+  if (!state.active) return;
+  finishRound(false);
+}
+
+// ─── Feedback helper ──────────────────────────────────────────────────────────
+function showFeedback(msg, type) {
+  const el = qs("feedback");
+  el.textContent = msg;
+  el.className   = `feedback ${type}`;
+}
+
+// ─── Round-progress dots ──────────────────────────────────────────────────────
+function updateDots() {
+  const container = qs("round-dots");
+  container.innerHTML = "";
+  for (let i = 0; i < ROUNDS; i++) {
+    const d = document.createElement("div");
+    d.className = "dot";
+    if (i <  state.roundIndex) d.classList.add("done");
+    if (i === state.roundIndex) d.classList.add("current");
+    container.appendChild(d);
+  }
+}
+
+// ─── End screen ───────────────────────────────────────────────────────────────
+function showEndScreen() {
+  const max = MAX_PTS * ROUNDS;
+  const pct = state.totalScore / max;
+
+  const messages = [
+    [0.9, "You're a blur-busting legend!"],
+    [0.7, "Sharp eyes — great game!"],
+    [0.5, "Not bad at all, keep practicing!"],
+    [0.3, "Better luck next round!"],
+    [0.0, "The images were very tricky..."],
+  ];
+  const msg = messages.find(([threshold]) => pct >= threshold)[1];
+
+  qs("final-score").textContent = state.totalScore;
+  qs("end-message").textContent = msg;
+
+  const list = qs("breakdown");
+  list.innerHTML = "";
+  state.roundLog.forEach(r => {
+    const li  = document.createElement("li");
+    const icon = r.guessed ? "✅" : "❌";
+    li.innerHTML = `
+      <span>${icon} ${r.puzzle.emoji} ${r.puzzle.answers[0]}</span>
+      <span class="pts">+${r.points} pts</span>
+    `;
+    list.appendChild(li);
+  });
+
+  showScreen("screen-end");
+}
+
+// ─── Canvas: draw emoji on a solid background ─────────────────────────────────
+function drawEmoji(emoji, bgColor) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Background
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Emoji centred
+  ctx.font          = "175px serif";
+  ctx.textAlign     = "center";
+  ctx.textBaseline  = "middle";
+  ctx.fillText(emoji, canvas.width / 2, canvas.height / 2);
+}
+</script>
+</body>
+</html>
